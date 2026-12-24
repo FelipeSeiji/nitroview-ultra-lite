@@ -1,0 +1,14 @@
+[package]
+name="nitroview"
+version="0.1.0"
+edition="2021"
+
+[dependencies]
+x11-dl="2.21"
+
+[profile.release]
+opt-level="z"
+lto=true
+strip=true
+panic="abort"
+codegen-units=1
