@@ -24,7 +24,7 @@ Para compilar o módulo auxiliar src/preview.c no Debian, instale libjpeg62-turb
 
 Nos arquivos com prévia reduzida, o NitroView usa a prévia enquanto houver resolução suficiente. Para mostrar mais detalhes, lê um recorte da região visível com cerca de 128 pixels de margem na tela. Abaixo de 100%, reduz também o recorte em fatores de 2, 4 ou 8 quando possível. Acima de 100%, amplia os pixels da região original. A tecla 1 seleciona o tamanho real e 0 volta ao ajuste automático.
 
-O programa relê o arquivo ao mudar a escala ou sair da margem com as setas. Isso pode causar pausas. Escalas fracionárias podem ter pequenas diferenças de interpolação. Em arquivos sem prévia reduzida ou se o recorte falhar, a Imlib2 pode carregar a imagem inteira.
+O programa reutiliza o recorte enquanto a região visível couber nele e o fator de redução for o mesmo. Isso pode causar pausas. Escalas fracionárias podem ter pequenas diferenças de interpolação. Em arquivos sem prévia reduzida ou se o recorte falhar, a Imlib2 pode carregar a imagem inteira.
 
 Em JPEGs progressivos compatíveis, a libjpeg usa uma janela de linhas de coeficientes. As demais linhas ficam comprimidas sem perdas com LZ4 em RAM. Não há arquivos temporários. A economia varia com o conteúdo. Essa estratégia aumenta o uso de CPU durante a decodificação.
 
@@ -39,7 +39,7 @@ Janela de 900 × 650, Linux x86-64, valores de VmRSS e VmHWM do processo em /pro
 
 No degradê, a memória residente após a renderização foi de 17,1 MiB a 80%, 20,6 MiB a 64%, 26,1 MiB a 51,2% e 13,4 MiB a 125%. Em escalas próximas de 50%, o recorte pode precisar de mais pixels que em 100%. O tempo de CPU na abertura do degradê passou de cerca de 0,2 s para 0,4 s nesta execução.
 
-## Navegação e tamanho do executável
+## Histórico de navegação e tamanho até 0.1.0
 
 O executável Linux x86-64 passou de 476.120 para 365.456 bytes. O script build.sh usa o modo de otimização de tamanho do Cargo e remove os cabeçalhos de seção quando o strip oferece essa opção. A interface liga diretamente as funções usadas da libX11. O processamento de PNGs opacos evita gerar um canal alfa para cada linha lida.
 
@@ -54,3 +54,21 @@ Medianas de três execuções por versão em janela de 900 × 650. A CPU é o te
 | Zoom com repetição de 100% | 924 → 658 | 20,25 → 20,19 | 23,71 → 23,80 |
 
 A sequência individual foi nnnnnp. Os grupos foram nnnnn, pppp e nnnp. Para o zoom, as teclas foram 11--10. A lista incluiu um PNG pequeno, PNG comum e entrelaçado, JPEG progressivo e sequencial de 24 MP e JPEG Full HD. A economia varia conforme a imagem e o ritmo dos comandos.
+
+## Versão 0.1.1
+
+Para gerar o binário compacto Linux x86-64, use `./compact.sh` com Rust nightly e rust-src (testado com 9431e4e32), GNU strip com suporte a --strip-section-headers, linker com pack-relative-relocs e glibc 2.36 ou posterior. A biblioteca padrão é recompilada para tamanho e o programa encerra imediatamente em caso de panic, com menos diagnósticos. O build.sh continua disponível para Rust estável.
+
+As prévias PNG usam fatores inteiros de até 32 conforme a janela. Em 6000 × 4000, a prévia de 1500 × 1000 passou a 1000 × 667 numa janela de 900 × 650. Os recortes de zoom continuam usando o arquivo original.
+
+Comparação local com 0.1.0 na mesma janela. Medianas de três execuções para navegação e zoom, com CPU do processo após abrir a imagem inicial e pico de RSS desde o início.
+
+| Medição | 0.1.0 | 0.1.1 |
+|---|---:|---:|
+| Executável | 365.456 bytes | 70.560 bytes |
+| Seis trocas entre PNGs e JPEGs, CPU | 1.217,4 ms | 1.151,6 ms |
+| Pico nas trocas | 32,68 MiB | 16,64 MiB |
+| Zoom em PNG de 24 MP (1 - = - = 0), CPU | 785,1 ms | 237,3 ms |
+| Pico no zoom | 20,31 MiB | 14,38 MiB |
+
+A CPU nas trocas variou de 1.100 a 1.386 ms na nova versão. Em aberturas isoladas, o RSS após um segundo passou de 10,12 para 6,68 MiB no PNG comum e de 10,09 para 6,62 MiB no entrelaçado. No JPEG de 24 MP passou de 10,33 para 10,08 MiB e a CPU de 152 para 162 ms. Os resultados dependem das imagens e do sistema.

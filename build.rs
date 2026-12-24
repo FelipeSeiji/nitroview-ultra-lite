@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rustc-link-arg=-Wl,-z,pack-relative-relocs");
     println!("cargo:rerun-if-changed=src/preview.c");
     let obj = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("preview.o");
     assert!(std::process::Command::new("cc")

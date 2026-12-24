@@ -108,7 +108,10 @@ static void *decode_png(FILE *file, int w, int h, int *original, const int *crop
     int width = png_get_image_width(p, info), height = png_get_image_height(p, info);
     int adam = png_get_interlace_type(p, info) == PNG_INTERLACE_ADAM7;
     int step = crop ? crop[4] : 1;
-    while (!crop && step < 32 && (width >= w*2*step || height >= h*2*step)) step *= 2;
+    if (!crop && w > 0 && h > 0) {
+        int fit = width/w > height/h ? width/w : height/h;
+        if (fit > 1) step = fit > 32 ? 32 : fit;
+    }
     if ((!crop && step == 1) || width > 65535 || height > 65535) goto error;
     original[0] = width;
     original[1] = height;
@@ -121,7 +124,8 @@ static void *decode_png(FILE *file, int w, int h, int *original, const int *crop
     int rw = width-ox < cols*step ? width-ox : cols*step;
     int rh = height-oy < rows*step ? height-oy : rows*step;
     int direct = step == 1;
-    unsigned shift = __builtin_ctz((unsigned)step);
+    // Exact floor(x/step) for x < 65536 and step <= 32.
+    uint64_t reciprocal = ((1ULL << 32) + step - 1) / step;
     int color = png_get_color_type(p, info);
     int alpha = (color & PNG_COLOR_MASK_ALPHA) || png_get_valid(p, info, PNG_INFO_tRNS);
     png_set_expand(p);
@@ -166,11 +170,11 @@ static void *decode_png(FILE *file, int w, int h, int *original, const int *crop
             int skip = (ox+dx-1-x0)/dx;
             if (!alpha) {
                 for (int x=x0+skip*dx-ox,k=3*skip; x<rw; x+=dx,k+=3) {
-                    struct sum *s = &line[x>>shift];
+                    struct sum *s = &line[(x*reciprocal)>>32];
                     s->r += row[k]; s->g += row[k+1]; s->b += row[k+2];
                 }
             } else for (int x=x0+skip*dx-ox,k=4*skip; x<rw; x+=dx,k+=4) {
-                struct sum *s = &line[x>>shift];
+                struct sum *s = &line[(x*reciprocal)>>32];
                 png_bytep v = row+k;
                 s->r += v[0]*v[3]; s->g += v[1]*v[3]; s->b += v[2]*v[3]; s->a += v[3];
             }

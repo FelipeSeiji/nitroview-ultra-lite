@@ -33,6 +33,7 @@ extern "C" {
 }
 
 struct Tile {
+    step: i32,
     image: *mut c_void,
     rect: [i32; 4],
     base: *mut c_void,
@@ -117,18 +118,25 @@ fn main() {
         use std::os::unix::ffi::OsStringExt;
         match std::process::Command::new("kdialog")
             .args(["--title", "NitroView Ultra Lite", "--getopenfilename"])
-            .output()
+            .stdout(std::process::Stdio::piped())
+            .spawn()
         {
-            Ok(mut out) if out.status.success() => {
-                if out.stdout.last() == Some(&10) {
-                    out.stdout.pop();
-                }
-                if out.stdout.is_empty() {
+            Ok(mut child) => {
+                use std::io::Read;
+                let mut out = Vec::new();
+                let result = child.stdout.take().unwrap().read_to_end(&mut out);
+                if !child.wait().is_ok_and(|status| status.success()) || result.is_err() {
                     return;
                 }
-                files.push(PathBuf::from(std::ffi::OsString::from_vec(out.stdout)));
+                if out.last() == Some(&10) {
+                    out.pop();
+                }
+                if out.is_empty() {
+                    return;
+                }
+                files.push(PathBuf::from(std::ffi::OsString::from_vec(out)));
             }
-            Ok(_) => return,
+
             Err(_) => eprintln!("Instale kdialog ou indique uma imagem no terminal."),
         }
     }
@@ -242,7 +250,7 @@ unsafe fn run(mut files: Vec<PathBuf>) -> Result<(), String> {
                     let (y, bottom) = bounds(top, size.1, h, grid.1);
                     if !tile.as_ref().is_some_and(|t| {
                         let [a, b, c, d] = t.rect;
-                        a <= x && b <= y && a + c >= right && b + d >= bottom
+                        t.step == step && a <= x && b <= y && a + c >= right && b + d >= bottom
                     }) {
                         Tile::clear(&mut tile);
                         let margin = (128.0 / (scale * step as f64)).ceil() as i32;
@@ -270,6 +278,7 @@ unsafe fn run(mut files: Vec<PathBuf>) -> Result<(), String> {
                                 imlib_image_orientate(turns);
                             }
                             tile = Some(Tile {
+                                step,
                                 image: part,
                                 rect,
                                 base: img,
@@ -421,7 +430,9 @@ unsafe fn run(mut files: Vec<PathBuf>) -> Result<(), String> {
                     continue 'images;
                 }
                 XK_0 | XK_1 => {
-                    Tile::clear(&mut tile);
+                    if k == XK_0 {
+                        Tile::clear(&mut tile);
+                    }
                     v = View::default();
                     if can_preview && !reduced {
                         let (w, h) = if turns % 2 == 0 {
@@ -475,7 +486,6 @@ unsafe fn run(mut files: Vec<PathBuf>) -> Result<(), String> {
                     if z == scale {
                         continue;
                     }
-                    Tile::clear(&mut tile);
                     v.dx = (v.dx as f64 * z / scale) as i32;
                     v.dy = (v.dy as f64 * z / scale) as i32;
                     v.zoom = Some(z)
