@@ -1,6 +1,13 @@
 # NitroView Ultra Lite 0.2.0
 
-## Complemento opcional
+## Janela principal
+
+O programa identifica PNG e JPEG comuns e abre esses arquivos diretamente. Instale nitroview-plus para o seletor de arquivos e a conversão automática dos demais formatos. Imagens convertidas usam arquivos temporários anônimos. A meta de memória do visualizador não abrange o pico da conversão externa.
+
+Estas alterações estão no código-fonte da branch principal. Para usá-las, recompile o projeto. Pacotes anteriores podem não incluir esses atalhos.
+
+
+## Script auxiliar
 
 Abra com `nitroview-plus imagem.webp` ou use o seletor do KDialog sem argumentos. Instale Python 3, ImageMagick e o leitor em `~/.local/bin/nitroview`. O complemento prepara imagens incompatíveis antes de iniciar o binário nativo. Requer Linux com `/proc`. Mostra apenas o primeiro quadro de GIF e a primeira página de TIFF. Até 256 conversões simultâneas. O processamento temporário usa RAM e espaço em disco adicionais. As limitações abaixo descrevem o leitor nativo.
 
