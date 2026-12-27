@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "nitroview"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "embedded-io",
  "miniz_oxide",

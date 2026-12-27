@@ -1,4 +1,4 @@
-# NitroView Ultra Lite 0.2.0
+# NitroView Ultra Lite 0.2.1
 
 ## Decodificação nativa
 
@@ -18,7 +18,7 @@ O decodificador usa arquivos temporários anônimos para entregar linhas RGBA ao
 
 O programa identifica PNG e JPEG comuns e abre esses arquivos diretamente. Instale nitroview-plus para o seletor de arquivos e a conversão automática dos demais formatos. Imagens convertidas usam arquivos temporários anônimos. A meta de memória do visualizador não abrange o pico da conversão externa.
 
-Estas alterações estão no código-fonte da branch principal. Para usá-las, recompile o projeto. Pacotes anteriores podem não incluir esses atalhos.
+Os executáveis desta versão incluem os atalhos descritos acima.
 
 
 ## Script auxiliar
@@ -36,7 +36,7 @@ Visualizador experimental para Linux x86-64 com X11 ou XWayland local, tela padr
 
 ## Uso
 
-Baixe o [pacote para Linux](https://github.com/FelipeSeiji/nitroview-ultra-lite/releases/download/v0.2.0/nitroview-0.2.0-linux-x86_64.tar.gz), extraia e abra o terminal na pasta extraída.
+Baixe o [pacote para Linux](https://github.com/FelipeSeiji/nitroview-ultra-lite/releases/download/v0.2.1/nitroview-0.2.1-linux-x86_64.tar.gz), extraia e abra o terminal na pasta extraída.
 
 ```sh
 ./nitroview foto.jpg
