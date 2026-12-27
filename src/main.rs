@@ -261,11 +261,6 @@ fn draw(path: &[u8], x: &mut x::X, v: &mut View) -> Option<()> {
 }
 #[no_mangle]
 unsafe extern "C" fn start(stack: *const usize) -> ! {
-    // Linux x86-64: cap this process’s address space at 1020 KiB.
-    let limit = [1020usize * 1024; 2];
-    if sys(160, 9, limit.as_ptr() as _, 0) != 0 {
-        exit(1)
-    }
     let argc = *stack;
     let args = stack.add(1) as *const *const i8;
     let arg = |i: usize| CStr::from_ptr(*args.add(i)).to_bytes_with_nul();
@@ -279,6 +274,45 @@ unsafe extern "C" fn start(stack: *const usize) -> ! {
         }
         &[][..]
     };
+    // Run the converter only for formats the native decoder cannot read.
+    // The helper returns converted PNGs via inherited file descriptors.
+    let needs_helper = argc < 2
+        || (env(b"NITROVIEW_DECODED=") != b"1\0"
+            && (1..argc).any(|i| {
+                let path = arg(i);
+                if path == b"--help\0" || path.starts_with(b"/proc/self/fd/") {
+                    return false;
+                }
+                let Some(f) = File::open(path) else {
+                    return false;
+                };
+                let mut header = [0u8; 4096];
+                let n = f.get(&mut header);
+                let h = &header[..n];
+                if h.starts_with(b"\x89PNG") {
+                    return h.get(28) != Some(&0);
+                }
+                if h.starts_with(b"\xff\xd8") {
+                    return h.windows(2).any(|b| b == [255, 194]);
+                }
+                true
+            }));
+    if needs_helper {
+        let home = env(b"HOME=");
+        let suffix = b"/.local/bin/nitroview-plus\0";
+        let mut path = [0u8; 4096];
+        if home.len() > 1 && home.len() + suffix.len() < path.len() {
+            let n = home.len() - 1;
+            path[..n].copy_from_slice(&home[..n]);
+            path[n..n + suffix.len()].copy_from_slice(suffix);
+            sys(59, path.as_ptr() as _, args as _, args.add(argc + 1) as _);
+        }
+    }
+    // Linux x86-64: cap this process’s address space at 1020 KiB.
+    let limit = [1020usize * 1024; 2];
+    if sys(160, 9, limit.as_ptr() as _, 0) != 0 {
+        exit(1)
+    }
     if argc < 2 || arg(1) == b"--help\0" {
         msg(b"nitroview FOTO... | n/p +/- 0 1 r setas q\n");
         exit(0)
