@@ -43,5 +43,6 @@ def main():
                 files.append(f'/proc/self/fd/{fd}')
             else: with_output.close()
     if not files: sys.exit('Nenhuma imagem compatível')
+    os.environ["NITROVIEW_DECODED"]="1"
     os.execv(viewer,[viewer,*files])
 if __name__ == '__main__': main()
