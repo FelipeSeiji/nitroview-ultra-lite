@@ -1,5 +1,19 @@
 # NitroView Ultra Lite 0.2.0
 
+## Decodificação nativa
+
+Compile o leitor da branch principal e instale o decodificador ao lado dele. No Debian são necessários os cabeçalhos de libwebp, giflib e libjpeg-turbo.
+
+```sh
+cargo build --locked --release
+cc -Os codecs.c -o nitroview-codecs -lwebp -lgif -ljpeg
+install -Dm755 target/release/nitroview "$HOME/.local/bin/nitroview"
+install -Dm755 nitroview-codecs "$HOME/.local/bin/nitroview-codecs"
+```
+
+O decodificador usa arquivos temporários anônimos para entregar linhas RGBA ao leitor. Abre o primeiro quadro de GIF, WebP estático e JPEG progressivo sem EXIF. Usa o seletor nitro-dialog do NitroArch quando instalado. Mantenha nitroview-plus para os formatos restantes, pastas e casos de compatibilidade. O limite do processo de visualização não se aplica ao pico durante a decodificação nem ao espaço temporário.
+
+
 ## Janela principal
 
 O programa identifica PNG e JPEG comuns e abre esses arquivos diretamente. Instale nitroview-plus para o seletor de arquivos e a conversão automática dos demais formatos. Imagens convertidas usam arquivos temporários anônimos. A meta de memória do visualizador não abrange o pico da conversão externa.
