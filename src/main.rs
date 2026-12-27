@@ -404,10 +404,19 @@ unsafe extern "C" fn start(stack: *const usize) -> ! {
                 v.dx = (v.dx as f64 * f) as i32;
                 v.dy = (v.dy as f64 * f) as i32
             }
-            65361 => v.dx += 64,
-            65363 => v.dx -= 64,
-            65362 => v.dy += 64,
-            65364 => v.dy -= 64,
+            key @ 65361..=65364 => {
+                // Do not decode the image again if the viewport cannot move.
+                let (offset, extent) = if key == 65361 || key == 65363 {
+                    (&mut v.dx, v.w - x.w)
+                } else {
+                    (&mut v.dy, v.h - x.h)
+                };
+                let span = extent.max(0);
+                let delta = if key <= 65362 { 64 } else { -64 };
+                let new = (*offset + delta).clamp(-(span + 1) / 2, span / 2);
+                redraw = new != *offset;
+                *offset = new;
+            }
             _ => redraw = false,
         }
     }

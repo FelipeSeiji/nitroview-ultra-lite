@@ -52,6 +52,7 @@ pub struct X {
     pub h: i32,
     buf: [u8; 32768],
     used: usize,
+    pending: Option<[u8; 32]>,
 }
 impl X {
     pub fn connect(env: &dyn Fn(&[u8]) -> &'static [u8]) -> Option<Self> {
@@ -111,6 +112,7 @@ impl X {
             h: 650,
             buf: [0; 32768],
             used: 0,
+            pending: None,
         };
         let protocols = x.atom(b"WM_PROTOCOLS")?;
         x.del = x.atom(b"WM_DELETE_WINDOW")?;
@@ -198,16 +200,32 @@ impl X {
     }
     pub fn event(&mut self) -> u32 {
         self.flush();
+        // Collapse adjacent resize/expose events before decoding the image.
+        let mut dirty = false;
+        let mut budget = 32;
         loop {
+            if dirty {
+                let mut f = [self.fd.0 as u32, 1];
+                if budget == 0 || unsafe { sys(7, f.as_mut_ptr() as _, 1, 0) } != 1 {
+                    return 0;
+                }
+                budget -= 1;
+            }
             let mut e = [0; 32];
-            if self.fd.exact(&mut e).is_none() {
+            if let Some(saved) = self.pending.take() {
+                e = saved;
+            } else if self.fd.exact(&mut e).is_none() {
                 exit(0)
+            }
+            if dirty && !matches!(e[0] & 127, 12 | 22) {
+                self.pending = Some(e);
+                return 0;
             }
             match e[0] & 127 {
                 0 => exit(1),
                 2 => return self.keys[e[1] as usize],
                 4 => return *b" n p+-".get(e[1] as usize).unwrap_or(&0) as u32,
-                12 if e[16] == 0 => return 0,
+                12 if u16at(&e, 16) == 0 => dirty = true,
                 22 => {
                     let (w, h) = (u16at(&e, 20) as i32, u16at(&e, 22) as i32);
                     if (w, h) != (self.w, self.h) {
@@ -216,7 +234,7 @@ impl X {
                         }
                         self.w = w;
                         self.h = h;
-                        return 0;
+                        dirty = true;
                     }
                 }
                 33 if num(&e, 12) == self.del => return 113,
