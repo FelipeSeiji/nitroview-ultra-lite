@@ -4,6 +4,12 @@ Visualizador de imagens em Rust inspirado no NSXIV. Extraia o ZIP e execute `./i
 
 `./nitroview foto.jpg` ou `./nitroview ~/Imagens`
 
+## NitroView Micro para Linux x86-64
+
+[Baixar o pacote completo](https://github.com/FelipeSeiji/nitroview-ultra-lite/raw/refs/heads/main/micro/NitroView-Micro-Rapido.tar.gz) · [Código, medições e limites](micro/LEIA-ME.md)
+
+A variante experimental em C funciona em um único processo com X11 ou XWayland. Extraia o pacote e rode `./nitroview foto.jpg` dentro da pasta NitroView-Micro. Aceita JPEG sequencial e PNG sem entrelaçamento. O pico de RAM residente observado no teste foi de 768 KiB, sem contar o servidor gráfico. Arquivos que excedam o limite de memória podem falhar.
+
 ## Requisitos e uso
 
 Visualizador para Linux com X11 ou XWayland. Requer libX11.so.6 e libImlib2.so.1 (no Debian 13, libx11-6 e libimlib2t64). Para compilar com Rust estável e GCC, execute `cargo build --release --locked` nesta pasta e depois `./target/release/nitroview ~/Imagens`. Aceita também vários arquivos. Pastas são lidas sem recursão.
