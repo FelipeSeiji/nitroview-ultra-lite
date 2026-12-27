@@ -1,5 +1,16 @@
 # NitroView Ultra Lite 0.2.0
 
+## Complemento opcional
+
+Abra com `nitroview-plus imagem.webp` ou use o seletor do KDialog sem argumentos. Instale Python 3, ImageMagick e o leitor em `~/.local/bin/nitroview`. O complemento prepara imagens incompatíveis antes de iniciar o binário nativo. Requer Linux com `/proc`. Mostra apenas o primeiro quadro de GIF e a primeira página de TIFF. Até 256 conversões simultâneas. O processamento temporário usa RAM e espaço em disco adicionais. As limitações abaixo descrevem o leitor nativo.
+
+Depois de instalar o programa principal, execute na raiz do repositório:
+
+```sh
+install -Dm755 nitroview-plus "$HOME/.local/bin/nitroview-plus"
+```
+
+
 Visualizador experimental para Linux x86-64 com X11 ou XWayland local, tela padrão de 24 bits e ordem de bytes little-endian. O código do aplicativo e as dependências são Rust. O executável estático usa no_std, chamadas diretas ao Linux e protocolo X11. O Rust inclui assembly inline para a entrada do processo, chamadas ao kernel e operações de memória. A convenção de chamada extern "C" identifica a ABI de símbolos implementados em Rust. A compilação não usa fontes C, libc, Xlib, libjpeg ou libpng.
 
 ## Uso
