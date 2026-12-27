@@ -7,9 +7,28 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <fcntl.h>
+#include <limits.h>
+
+// Prefer an unnamed, reclaimable file on the cache filesystem. On many
+// desktops /tmp is tmpfs, which keeps even cold image rows in memory.
+static FILE *scratch_rows(void) {
+    const char *cache = getenv("XDG_CACHE_HOME");
+    char path[PATH_MAX];
+    if (!cache || cache[0] != '/') {
+        const char *home = getenv("HOME");
+        if (!home || home[0] != '/' ||
+            snprintf(path, sizeof path, "%s/.cache", home) >= (int)sizeof path)
+            return tmpfile();
+        cache = path;
+    }
+    int fd = open(cache, O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) return tmpfile();
+    FILE *file = fdopen(fd, "w+b");
+    if (!file) close(fd);
+    return file;
+}
 #include <setjmp.h>
 #include <stdint.h>
-#include <limits.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <webp/decode.h>
@@ -34,7 +53,10 @@ static int webp(FILE *f,int out){
     int ok=0;
     if(dec){
         size_t released=0;
-        while((n=fread(row,1,64,f))!=0){
+        struct stat st;
+        size_t chunk=64;
+        if(!fstat(fileno(f),&st))chunk=st.st_size<2048?8:st.st_size>524288?512:32;
+        while((n=fread(row,1,chunk,f))!=0){
             VP8StatusCode r=WebPIAppend(dec,row,n);
             if(r==VP8_STATUS_OK){ok=1;break;}
             if(r!=VP8_STATUS_SUSPENDED)break;
@@ -95,16 +117,73 @@ done:
 }
 static jmp_buf failed;
 static void error_jpeg(j_common_ptr c){(void)c;longjmp(failed,1);}
+// Progressive JPEG scans revisit the same coefficient rows many times.
+// Give libjpeg a bounded window per component and a private backing file.
+typedef struct {
+    FILE *file;
+    JBLOCKARRAY window;
+    JDIMENSION height, max_rows, first, count;
+    size_t stride;
+    int dirty;
+} Coefficients;
+static Coefficients planes[MAX_COMPONENTS];
+static int used_planes;
+static void free_planes(void){
+    while(used_planes){
+        Coefficients *p=&planes[--used_planes];
+        if(p->file)fclose(p->file);
+        *p=(Coefficients){0};
+    }
+}
+static jvirt_barray_ptr request_blocks(j_common_ptr c,int pool,boolean zero,
+        JDIMENSION width,JDIMENSION height,JDIMENSION max_rows){
+    (void)zero;
+    if(used_planes==MAX_COMPONENTS || !width || !height || width>2048 ||
+       height>16384 || !max_rows || max_rows>32)longjmp(failed,1);
+    Coefficients *p=&planes[used_planes++];
+    p->stride=(size_t)width*sizeof(JBLOCK);
+    p->height=height;
+    p->max_rows=max_rows;
+    p->file=scratch_rows();
+    if(!p->file || ftruncate(fileno(p->file),(off_t)height*p->stride))longjmp(failed,1);
+    p->window=c->mem->alloc_barray(c,pool,width,max_rows);
+    return (jvirt_barray_ptr)p;
+}
+static JBLOCKARRAY block_rows(j_common_ptr c,jvirt_barray_ptr opaque,
+        JDIMENSION start,JDIMENSION count,boolean writing){
+    (void)c;
+    Coefficients *p=(Coefficients*)opaque;
+    if(start>=p->height || !count || count>p->max_rows ||
+       count>p->height-start)longjmp(failed,1);
+    int fd=fileno(p->file);
+    if(start!=p->first || count!=p->count){
+        if(p->dirty){
+            for(JDIMENSION i=0;i<p->count;i++)
+                if(pwrite(fd,p->window[i],p->stride,(off_t)(p->first+i)*p->stride)
+                   !=(ssize_t)p->stride)longjmp(failed,1);
+        }
+        for(JDIMENSION i=0;i<count;i++)
+            if(pread(fd,p->window[i],p->stride,(off_t)(start+i)*p->stride)
+               !=(ssize_t)p->stride)longjmp(failed,1);
+        p->dirty=0;
+        p->first=start;
+        p->count=count;
+    }
+    if(writing)p->dirty=1;
+    return p->window;
+}
 static int jpeg(FILE *f,int out){
     static struct jpeg_decompress_struct d;
     struct jpeg_error_mgr errors;
     d.err=jpeg_std_error(&errors);errors.error_exit=error_jpeg;
-    if(setjmp(failed)){jpeg_destroy_decompress(&d);return 0;}
+    if(setjmp(failed)){jpeg_destroy_decompress(&d);free_planes();return 0;}
     jpeg_create_decompress(&d);
     jpeg_stdio_src(&d,f);
     jpeg_read_header(&d,TRUE);
     if(!begin(out,d.image_width,d.image_height))goto bad;
     d.out_color_space=JCS_EXT_RGBA;
+    d.mem->request_virt_barray=request_blocks;
+    d.mem->access_virt_barray=block_rows;
     jpeg_start_decompress(&d);
     while(d.output_scanline<d.output_height){
         JSAMPROW data=row;
@@ -112,10 +191,10 @@ static int jpeg(FILE *f,int out){
         if(jpeg_read_scanlines(&d,&data,1)!=1||write(out,row,bytes)!=bytes)goto bad;
     }
     jpeg_finish_decompress(&d);
-    jpeg_destroy_decompress(&d);
+    jpeg_destroy_decompress(&d);free_planes();
     return 1;
 bad:
-    jpeg_destroy_decompress(&d);
+    jpeg_destroy_decompress(&d);free_planes();
     return 0;
 }
 static char names[256][40];
@@ -163,7 +242,7 @@ int main(int argc,char **argv){
             args[i]=argv[i];fclose(f);continue;
         }
         if(used==256){fclose(f);goto legacy;}
-        FILE *tmp=tmpfile();
+        FILE *tmp=scratch_rows();
         if(!tmp){fclose(f);goto legacy;}
         int fd=fileno(tmp),ok=0;
         if(n>=12&&!memcmp(sig,"RIFF",4)&&!memcmp(sig+8,"WEBP",4))ok=webp(f,fd);
