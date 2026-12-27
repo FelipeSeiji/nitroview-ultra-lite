@@ -226,6 +226,24 @@ fn jpeg(f: File, x: &mut x::X, v: &mut View) -> Option<()> {
     })
     .ok()
 }
+#[inline(never)]
+fn raster(f: File, x: &mut x::X, v: &mut View) -> Option<()> {
+    let mut h = [0u8; 12];
+    f.exact(&mut h)?;
+    if &h[..4] != b"NVR1" {
+        return None;
+    }
+    let w = i32::from_le_bytes(h[4..8].try_into().ok()?);
+    let height = i32::from_le_bytes(h[8..].try_into().ok()?);
+    v.layout(x, w, height)?;
+    let mut row = [0u8; 8192 * 4];
+    let line = &mut row[..w as usize * 4];
+    for y in 0..height {
+        f.exact(line)?;
+        v.line(x, y, line, 4);
+    }
+    Some(())
+}
 fn draw(path: &[u8], x: &mut x::X, v: &mut View) -> Option<()> {
     let f = File::open(path)?;
     let mut sig = [0; 2];
@@ -236,6 +254,7 @@ fn draw(path: &[u8], x: &mut x::X, v: &mut View) -> Option<()> {
     match sig {
         [255, 216] => jpeg(f, x, v)?,
         [137, 80] => png::decode(f, x, v)?,
+        [78, 86] => raster(f, x, v)?,
         _ => return None,
     }
     use core::fmt::Write;
@@ -299,13 +318,17 @@ unsafe extern "C" fn start(stack: *const usize) -> ! {
             }));
     if needs_helper {
         let home = env(b"HOME=");
-        let suffix = b"/.local/bin/nitroview-plus\0";
-        let mut path = [0u8; 4096];
-        if home.len() > 1 && home.len() + suffix.len() < path.len() {
-            let n = home.len() - 1;
-            path[..n].copy_from_slice(&home[..n]);
-            path[n..n + suffix.len()].copy_from_slice(suffix);
-            sys(59, path.as_ptr() as _, args as _, args.add(argc + 1) as _);
+        for suffix in [
+            b"/.local/bin/nitroview-codecs\0".as_slice(),
+            b"/.local/bin/nitroview-plus\0",
+        ] {
+            let mut path = [0u8; 4096];
+            if home.len() > 1 && home.len() + suffix.len() < path.len() {
+                let n = home.len() - 1;
+                path[..n].copy_from_slice(&home[..n]);
+                path[n..n + suffix.len()].copy_from_slice(suffix);
+                sys(59, path.as_ptr() as _, args as _, args.add(argc + 1) as _);
+            }
         }
     }
     // Linux x86-64: cap this process’s address space at 1020 KiB.
