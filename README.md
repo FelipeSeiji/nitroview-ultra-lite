@@ -1,18 +1,21 @@
 # NitroView Ultra Lite 0.2.2
 
+As instruções de compilação abaixo valem para a branch principal. Os pacotes de versões anteriores podem conter auxiliares antigos.
+
 ## Renderização adaptativa em v0.2.2
 
 O visualizador dimensiona os buffers de decodificação pela largura real da imagem e os libera após o uso. Imagens PNG RGB e RGBA de 8 bits compatíveis evitam conversões intermediárias.
 
 ## Decodificação nativa
 
-Compile o leitor da branch principal e instale o decodificador ao lado dele. No Debian são necessários os cabeçalhos de libwebp, giflib e libjpeg-turbo.
+Compile a partir da raiz do repositório. O auxiliar em Rust atende aos dois nomes. Para formatos adicionais, instale ImageMagick com o comando convert e o utilitário timeout.
 
 ```sh
 cargo build --locked --release
-cc -Os codecs.c -o nitroview-codecs -lwebp -lgif -ljpeg
+CARGO_ENCODED_RUSTFLAGS='' cargo build --locked --release --manifest-path extras/Cargo.toml
 install -Dm755 target/release/nitroview "$HOME/.local/bin/nitroview"
-install -Dm755 nitroview-codecs "$HOME/.local/bin/nitroview-codecs"
+install -Dm755 extras/target/release/nitroview-codecs "$HOME/.local/bin/nitroview-codecs"
+ln -sfn nitroview-codecs "$HOME/.local/bin/nitroview-plus"
 ```
 
 O decodificador usa arquivos temporários anônimos para entregar linhas RGBA ao leitor. Abre o primeiro quadro de GIF, WebP estático e JPEG progressivo sem EXIF. Usa o seletor nitro-dialog do NitroArch quando instalado. Mantenha nitroview-plus para os formatos restantes, pastas e casos de compatibilidade. O limite do processo de visualização não se aplica ao pico durante a decodificação nem ao espaço temporário.
@@ -25,18 +28,18 @@ O programa identifica PNG e JPEG comuns e abre esses arquivos diretamente. Insta
 Os executáveis desta versão incluem os atalhos descritos acima.
 
 
-## Script auxiliar
+## Auxiliar em Rust
 
-Abra com `nitroview-plus imagem.webp` ou use o seletor do KDialog sem argumentos. Instale Python 3, ImageMagick e o leitor em `~/.local/bin/nitroview`. O complemento prepara imagens incompatíveis antes de iniciar o binário nativo. Requer Linux com `/proc`. Mostra apenas o primeiro quadro de GIF e a primeira página de TIFF. Até 256 conversões simultâneas. O processamento temporário usa RAM e espaço em disco adicionais. As limitações abaixo descrevem o leitor nativo.
+Abra com `nitroview-plus imagem.webp` ou use o seletor do KDialog sem argumentos. Instale ImageMagick e o leitor em `~/.local/bin/nitroview`. O complemento prepara imagens incompatíveis antes de iniciar o binário nativo. Requer Linux com `/proc`. Mostra apenas o primeiro quadro de GIF e a primeira página de TIFF. Até 256 conversões simultâneas. O processamento temporário usa RAM e espaço em disco adicionais. As limitações abaixo descrevem o leitor nativo.
 
 Depois de instalar o programa principal, execute na raiz do repositório:
 
 ```sh
-install -Dm755 nitroview-plus "$HOME/.local/bin/nitroview-plus"
+install -Dm755 extras/target/release/nitroview-codecs "$HOME/.local/bin/nitroview-plus"
 ```
 
 
-Visualizador experimental para Linux x86-64 com X11 ou XWayland local, tela padrão de 24 bits e ordem de bytes little-endian. O código do aplicativo e as dependências são Rust. O executável estático usa no_std, chamadas diretas ao Linux e protocolo X11. O Rust inclui assembly inline para a entrada do processo, chamadas ao kernel e operações de memória. A convenção de chamada extern "C" identifica a ABI de símbolos implementados em Rust. A compilação não usa fontes C, libc, Xlib, libjpeg ou libpng.
+Visualizador experimental para Linux x86-64 com X11 ou XWayland local, tela padrão de 24 bits e ordem de bytes little-endian. O leitor principal é escrito em Rust. O executável estático usa no_std, chamadas diretas ao Linux e protocolo X11. O Rust inclui assembly inline para a entrada do processo, chamadas ao kernel e operações de memória. A convenção de chamada extern "C" identifica a ABI de símbolos implementados em Rust. A compilação não usa fontes C, libc, Xlib, libjpeg ou libpng.
 
 ## Uso
 

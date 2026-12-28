@@ -1,0 +1,11 @@
+[package]
+name="nitroview-codecs"
+version="1.0.0"
+edition="2021"
+[profile.release]
+strip=true
+opt-level="s"
+[dependencies]
+image={version="0.25",default-features=false,features=["webp","gif","jpeg"]}
+tempfile="3"
+libc="0.2"
