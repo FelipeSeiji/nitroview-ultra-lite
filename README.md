@@ -1,4 +1,8 @@
-# NitroView Ultra Lite 0.2.1
+# NitroView Ultra Lite 0.2.2
+
+## Renderização adaptativa em v0.2.2
+
+O visualizador dimensiona os buffers de decodificação pela largura real da imagem e os libera após o uso. Imagens PNG RGB e RGBA de 8 bits compatíveis evitam conversões intermediárias.
 
 ## Decodificação nativa
 
@@ -36,7 +40,7 @@ Visualizador experimental para Linux x86-64 com X11 ou XWayland local, tela padr
 
 ## Uso
 
-Baixe o [pacote para Linux](https://github.com/FelipeSeiji/nitroview-ultra-lite/releases/download/v0.2.1/nitroview-0.2.1-linux-x86_64.tar.gz), extraia e abra o terminal na pasta extraída.
+Baixe o [pacote para Linux](https://github.com/FelipeSeiji/nitroview-ultra-lite/releases/download/v0.2.2/nitroview-0.2.2-linux-x86_64.tar.gz), extraia e abra o terminal na pasta extraída.
 
 ```sh
 ./nitroview foto.jpg

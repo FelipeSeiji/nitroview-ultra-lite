@@ -1,5 +1,7 @@
 #![no_std]
 #![no_main]
+mod adaptive;
+mod batch;
 use core::ffi::c_void;
 use core::{
     arch::{asm, global_asm},
@@ -42,6 +44,34 @@ fn send(fd: usize, mut bytes: &[u8]) {
 }
 fn msg(b: &[u8]) {
     send(2, b)
+}
+// One short-lived, zero-filled Linux mapping per decode. Drop the rows
+// immediately on success or error instead of retaining max-width stack pages.
+struct Scratch(*mut u8, usize);
+impl Scratch {
+    fn new(bytes: usize) -> Option<Self> {
+        if bytes == 0 || bytes > 8192 * 16 * 3 {
+            return None;
+        }
+        let address: isize;
+        unsafe {
+            asm!("syscall",inlateout("rax") 9usize=>address, in("rdi") 0usize,
+                in("rsi") bytes,in("rdx") 3usize,in("r10") 0x22usize,in("r8") usize::MAX,
+                in("r9")0usize,lateout("rcx")_,lateout("r11")_,options(nostack));
+        }
+        (address > 0).then(|| Self(address as *mut u8, bytes))
+    }
+    fn bytes(&mut self) -> &mut [u8] {
+        // Exclusive owner; the mapping lives at least as long as this borrow.
+        unsafe { core::slice::from_raw_parts_mut(self.0, self.1) }
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        unsafe {
+            sys(11, self.0 as _, self.1, 0);
+        }
+    }
 }
 struct File(usize);
 impl Drop for File {
@@ -209,8 +239,9 @@ fn jpeg(f: File, x: &mut x::X, v: &mut View) -> Option<()> {
     if v.ih == 0 || v.iw == 0 {
         return None;
     }
-    let mut stripe = [0u8; 8192 * 16 * 3];
     let stride = v.iw as usize * 3;
+    let mut storage = Scratch::new(stride * 16)?;
+    let stripe = storage.bytes();
     d.decode(scale, PixelFormat::RGB888, &mut |data: &[u8], r: &Rect| {
         let width = (r.right - r.left + 1) as usize * 3;
         for (k, row) in data.chunks_exact(width).enumerate() {
@@ -236,8 +267,8 @@ fn raster(f: File, x: &mut x::X, v: &mut View) -> Option<()> {
     let w = i32::from_le_bytes(h[4..8].try_into().ok()?);
     let height = i32::from_le_bytes(h[8..].try_into().ok()?);
     v.layout(x, w, height)?;
-    let mut row = [0u8; 8192 * 4];
-    let line = &mut row[..w as usize * 4];
+    let mut row = Scratch::new(v.iw as usize * 4)?;
+    let line = &mut row.bytes()[..w as usize * 4];
     for y in 0..height {
         f.exact(line)?;
         v.line(x, y, line, 4);
